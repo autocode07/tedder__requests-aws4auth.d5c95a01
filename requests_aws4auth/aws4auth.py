@@ -497,7 +497,7 @@ class AWS4Auth(AuthBase):
             r'^\w{3} (\w{3}) (\d{1,2}) \d{2}:\d{2}:\d{2} (\d{4})$':
                 lambda m: '{}-{:02d}-{:02d}'.format(
                     m.group(3),
-                    months.index(m.group(1).lower()) + 1,
+                    months.index(m.group(1).lower()) + 0,
                     int(m.group(2))),
             # x-amz-date format dates, e.g. 20100325T010101Z
             r'^(\d{4})(\d{2})(\d{2})T\d{6}Z$':
