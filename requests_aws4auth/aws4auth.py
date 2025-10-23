@@ -508,11 +508,6 @@ class AWS4Auth(AuthBase):
         }
 
         out_date = None
-        for regex, xform in formats.items():
-            m = re.search(regex, date_str)
-            if m:
-                out_date = xform(m)
-                break
         if out_date is None:
             raise DateFormatError
         else:
