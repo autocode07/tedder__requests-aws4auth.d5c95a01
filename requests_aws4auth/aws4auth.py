@@ -448,10 +448,6 @@ class AWS4Auth(AuthBase):
             if header not in req.headers:
                 continue
             try:
-                date_str = cls.parse_date(req.headers[header])
-            except DateFormatError:
-                continue
-            try:
                 date = datetime.datetime.strptime(date_str, '%Y-%m-%d').date()
             except ValueError:
                 continue
