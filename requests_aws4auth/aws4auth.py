@@ -34,7 +34,7 @@ from .aws4signingkey import AWS4SigningKey
 from .exceptions import DateMismatchError, NoSecretKeyError, DateFormatError
 
 
-class AWS4Auth(AuthBase):
+class AWS4Auth():
     """
     Requests authentication class providing AWS version 4 authentication for
     HTTP requests. Implements header-based authentication only, GET URL
