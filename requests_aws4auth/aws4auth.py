@@ -379,50 +379,89 @@ class AWS4Auth(AuthBase):
         req -- Requests PreparedRequest object
 
         """
+        # Handle refreshable credentials
         if self.refreshable_credentials:
-            # generate per-request static credentials
             self.refresh_credentials()
-        # check request date matches scope date
+    
+        # Encode request body to bytes if needed
+        self.encode_body(req)
+    
+        # Get request date, handling various date formats
         req_date = self.get_request_date(req)
+    
+        # If no date headers present, add x-amz-date with current date
         if req_date is None:
-            # no date headers or none in recognisable format
-            # replace them with x-amz-header with current date and time
-            if 'date' in req.headers: del req.headers['date']
-            if 'x-amz-date' in req.headers: del req.headers['x-amz-date']
-            now = datetime.datetime.utcnow()
-            req_date = now.date()
-            req.headers['x-amz-date'] = now.strftime('%Y%m%dT%H%M%SZ')
-        req_scope_date = req_date.strftime('%Y%m%d')
-        if req_scope_date != self.date:
-            self.handle_date_mismatch(req)
-
-        # encode body and generate body hash
-        if hasattr(req, 'body') and req.body is not None:
-            self.encode_body(req)
-            content_hash = hashlib.sha256(req.body)
-        elif hasattr(req, 'content') and req.content is not None:
-            content_hash = hashlib.sha256(req.content)
+            req_datetime = datetime.datetime.utcnow()
+            req_date = req_datetime.date()
+            req.headers['x-amz-date'] = req_datetime.strftime('%Y%m%dT%H%M%SZ')
         else:
-            content_hash = hashlib.sha256(b'')
-        req.headers['x-amz-content-sha256'] = content_hash.hexdigest()
-        if self.session_token:
+            # Check if we can parse existing date headers
+            date_header_found = False
+            for header in ['x-amz-date', 'date']:
+                if header in req.headers:
+                    try:
+                        self.parse_date(req.headers[header])
+                        date_header_found = True
+                        break
+                    except DateFormatError:
+                        continue
+        
+            # If date headers exist but are unparseable, handle based on raise_invalid_date setting
+            if not date_header_found and ('x-amz-date' in req.headers or 'date' in req.headers):
+                if self.raise_invalid_date:
+                    raise DateFormatError("Unable to parse date from request headers")
+                else:
+                    # Remove invalid date headers and add new x-amz-date
+                    req.headers.pop('x-amz-date', None)
+                    req.headers.pop('date', None)
+                    req_datetime = datetime.datetime.utcnow()
+                    req_date = req_datetime.date()
+                    req.headers['x-amz-date'] = req_datetime.strftime('%Y%m%dT%H%M%SZ')
+    
+        # Check if request date matches signing key date
+        if self.signing_key and req_date.strftime('%Y%m%d') != self.signing_key.date:
+            self.handle_date_mismatch(req)
+        elif not self.signing_key:
+            # Generate signing key if it doesn't exist
+            if not self.refreshable_credentials:
+                raise NoSecretKeyError("No signing key available")
+            # For refreshable credentials, key should have been created in refresh_credentials
+    
+        # Calculate content hash
+        if req.body is None:
+            content_hash = hashlib.sha256(b'').hexdigest()
+        else:
+            if isinstance(req.body, text_type):
+                body_bytes = req.body.encode('utf-8')
+            else:
+                body_bytes = req.body
+            content_hash = hashlib.sha256(body_bytes).hexdigest()
+    
+        req.headers['x-amz-content-sha256'] = content_hash
+    
+        # Add session token if present
+        if hasattr(self, 'session_token') and self.session_token:
             req.headers['x-amz-security-token'] = self.session_token
-
-        # generate signature
-        result = self.get_canonical_headers(req, self.include_hdrs)
-        cano_headers, signed_headers = result
-        cano_req = self.get_canonical_request(req, cano_headers,
-                                              signed_headers)
+    
+        # Generate canonical headers and signed headers
+        cano_headers, signed_headers = self.get_canonical_headers(req, self.include_hdrs)
+    
+        # Generate canonical request
+        cano_req = self.get_canonical_request(req, cano_headers, signed_headers)
+    
+        # Generate string to sign
         sig_string = self.get_sig_string(req, cano_req, self.signing_key.scope)
-        sig_string = sig_string.encode('utf-8')
-        hsh = hmac.new(self.signing_key.key, sig_string, hashlib.sha256)
-        sig = hsh.hexdigest()
-        auth_str = 'AWS4-HMAC-SHA256 '
-        auth_str += 'Credential={}/{}, '.format(self.access_id,
-                                                self.signing_key.scope)
-        auth_str += 'SignedHeaders={}, '.format(signed_headers)
-        auth_str += 'Signature={}'.format(sig)
-        req.headers['Authorization'] = auth_str
+    
+        # Calculate signature
+        signature = self.signing_key.generate_signature(sig_string)
+    
+        # Format authorization header
+        auth_header = 'AWS4-HMAC-SHA256 Credential={}/{}, SignedHeaders={}, Signature={}'.format(
+            self.access_id, self.signing_key.scope, signed_headers, signature
+        )
+    
+        req.headers['Authorization'] = auth_header
+    
         return req
 
     def refresh_credentials(self):
