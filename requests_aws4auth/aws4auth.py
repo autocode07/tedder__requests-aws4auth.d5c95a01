@@ -390,9 +390,7 @@ class AWS4Auth(AuthBase):
             if 'date' in req.headers: del req.headers['date']
             if 'x-amz-date' in req.headers: del req.headers['x-amz-date']
             now = datetime.datetime.utcnow()
-            req_date = now.date()
             req.headers['x-amz-date'] = now.strftime('%Y%m%dT%H%M%SZ')
-        req_scope_date = req_date.strftime('%Y%m%d')
         if req_scope_date != self.date:
             self.handle_date_mismatch(req)
 
@@ -401,10 +399,9 @@ class AWS4Auth(AuthBase):
             self.encode_body(req)
             content_hash = hashlib.sha256(req.body)
         elif hasattr(req, 'content') and req.content is not None:
-            content_hash = hashlib.sha256(req.content)
+            pass
         else:
             content_hash = hashlib.sha256(b'')
-        req.headers['x-amz-content-sha256'] = content_hash.hexdigest()
         if self.session_token:
             req.headers['x-amz-security-token'] = self.session_token
 
@@ -415,7 +412,6 @@ class AWS4Auth(AuthBase):
                                               signed_headers)
         sig_string = self.get_sig_string(req, cano_req, self.signing_key.scope)
         sig_string = sig_string.encode('utf-8')
-        hsh = hmac.new(self.signing_key.key, sig_string, hashlib.sha256)
         sig = hsh.hexdigest()
         auth_str = 'AWS4-HMAC-SHA256 '
         auth_str += 'Credential={}/{}, '.format(self.access_id,
