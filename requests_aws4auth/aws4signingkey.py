@@ -43,7 +43,7 @@ class AWS4SigningKey:
     """
 
     def __init__(self, secret_key, region, service, date=None,
-                 store_secret_key=True):
+        store_secret_key=True):
         """
         >>> AWS4SigningKey(secret_key, region, service[, date]
         ...                [, store_secret_key])
@@ -83,18 +83,30 @@ class AWS4SigningKey:
         All arguments should be supplied as strings.
 
         """
-
         self.region = region
         self.service = service
-        self.date = date or datetime.utcnow().strftime('%Y%m%d')
-        self.scope = '{}/{}/{}/aws4_request'.format(self.date, self.region, self.service)
-        self.store_secret_key = store_secret_key
-        self.secret_key = secret_key if self.store_secret_key else None
+        
+        # If no date provided, use current date in YYYYMMDD format
+        if date is None:
+            self.date = datetime.utcnow().strftime('%Y%m%d')
+        else:
+            self.date = date
+            
+        # Create the scope string
+        self.scope = '/'.join([self.date, self.region, self.service, 'aws4_request'])
+        
+        # Generate the signing key
         self.key = self.generate_key(secret_key, self.region, self.service, self.date)
+        
+        # Store secret key if requested
+        if store_secret_key:
+            self.secret_key = secret_key
+        else:
+            self.secret_key = None
 
     @classmethod
-    def generate_key(cls, secret_key, region, service, date,
-                     intermediates=False):
+    def generate_key(cls, secret_key, region, service, date, intermediates=
+        False):
         """
         Generate the signing key string as bytes.
 
@@ -107,15 +119,22 @@ class AWS4SigningKey:
         Amazon.
 
         """
-        init_key = ('AWS4' + secret_key).encode('utf-8')
-        date_key = cls.sign_sha256(init_key, date)
+        # Step 1: Create the date key
+        date_key = cls.sign_sha256(('AWS4' + secret_key).encode('utf-8'), date)
+        
+        # Step 2: Create the region key
         region_key = cls.sign_sha256(date_key, region)
+        
+        # Step 3: Create the service key
         service_key = cls.sign_sha256(region_key, service)
-        key = cls.sign_sha256(service_key, 'aws4_request')
+        
+        # Step 4: Create the signing key
+        signing_key = cls.sign_sha256(service_key, 'aws4_request')
+        
         if intermediates:
-            return (key, date_key, region_key, service_key)
+            return (signing_key, date_key, region_key, service_key)
         else:
-            return key
+            return signing_key
 
     @staticmethod
     def sign_sha256(key, msg):
@@ -127,13 +146,17 @@ class AWS4SigningKey:
         msg -- message to sign. unicode or bytes.
 
         """
+        # Ensure key is bytes
+        if isinstance(key, text_type):
+            key = key.encode('utf-8')
+            
+        # Ensure message is bytes
         if isinstance(msg, text_type):
             msg = msg.encode('utf-8')
+            
         return hmac.new(key, msg, hashlib.sha256).digest()
 
     @property
     def amz_date(self):
-        msg = ("This attribute has been renamed to 'date'. 'amz_date' is "
-               "deprecated and will be removed in a future version.")
-        warn(msg, DeprecationWarning)
+        warn("amz_date is deprecated, use 'date' instead", DeprecationWarning, stacklevel=2)
         return self.date
