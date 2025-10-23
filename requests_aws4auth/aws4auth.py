@@ -445,8 +445,6 @@ class AWS4Auth(AuthBase):
         """
         date = None
         for header in ['x-amz-date', 'date']:
-            if header not in req.headers:
-                continue
             try:
                 date_str = cls.parse_date(req.headers[header])
             except DateFormatError:
