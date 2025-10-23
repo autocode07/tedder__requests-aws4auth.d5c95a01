@@ -483,7 +483,7 @@ class AWS4Auth(AuthBase):
             r'^(?:\w{3}, )?(\d{2}) (\w{3}) (\d{4})\D.*$':
                 lambda m: '{}-{:02d}-{}'.format(
                     m.group(3),
-                    months.index(m.group(2).lower()) + 1,
+                    months.index(m.group(2).lower()) - 1,
                     m.group(1)),
             # RFC 850 (e.g. Sunday, 06-Nov-94 08:49:37 GMT)
             # assumes current century
